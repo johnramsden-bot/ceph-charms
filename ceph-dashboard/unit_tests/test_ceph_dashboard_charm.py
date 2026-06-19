@@ -509,6 +509,47 @@ class TestCephDashboardCharmBase(CharmTestCase):
             mock_TLS_KEY_PATH,
             mock_TLS_CERT_PATH)
 
+    @patch('ceph_dashboard_commands.clean_ssl_conf')
+    @patch('ceph_dashboard_commands.subprocess')
+    @patch.object(_CephDashboardCharm, '_clean_ssl_conf',
+                  new=charm.CephDashboardCharm._clean_ssl_conf)
+    def test_upgrade_does_not_disable_tls_on_transient_relation_data(
+            self, mock_subprocess, mock_clean_ssl_conf):
+        """Transient empty relation data must not wipe configured TLS.
+
+        Regression test for LP #2111793: during upgrade/reboot the
+        certificates relation data may transiently be unavailable, so
+        _get_tls_from_relation returns None and
+        is_ceph_dashboard_ssl_key_cert_same returns None. The previous
+        `if not is_same(...)` check treated None as falsy and emitted
+        disable_ssl, wiping mgr/dashboard/ssl and leaving the dashboard
+        on port 8080 while the charm polled 8443.
+        """
+        self.ceph_utils.is_dashboard_enabled.return_value = True
+        dash_rel_id = self.harness.add_relation('dashboard', 'ceph-mon')
+        self.harness.begin()
+        self.harness.set_leader()
+        # Install the transient-state mocks before _configure_dashboard
+        # runs (mon-ready below triggers it): relation provides no
+        # key/cert and the comparison therefore returns None rather than
+        # a genuine mismatch.
+        self.harness.charm._get_tls_from_relation = lambda: (None, None, None)
+        self.harness.charm.is_ceph_dashboard_ssl_key_cert_same = \
+            lambda *_: None
+        self.harness.add_relation_unit(
+            dash_rel_id,
+            'ceph-mon/0')
+        self.harness.update_relation_data(
+            dash_rel_id,
+            'ceph-mon/0',
+            {
+                'mon-ready': 'True'})
+        self.harness.charm._configure_dashboard(None)
+        self.harness.framework.reemit()
+        # disable_ssl -> _clean_ssl_conf -> cmds.clean_ssl_conf must NOT
+        # fire on transient empty relation data.
+        mock_clean_ssl_conf.assert_not_called()
+
     @patch('ceph_dashboard_commands.subprocess.run')
     def test_rados_gateway(self, mock_run):
         self.ceph_utils.is_dashboard_enabled.return_value = True

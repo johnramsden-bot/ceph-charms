@@ -399,8 +399,16 @@ class CephDashboardCharm(ops_openstack.core.OSBaseCharm):
                 # unit, the below check should only be performed on leader as
                 # the central key/cert pair matches leader unit.
                 key, cert, _ = self._get_tls_from_relation()
-                if not self.is_ceph_dashboard_ssl_key_cert_same(key, cert):
-                    # clean SSL if not configured using relation
+                if self.is_ceph_dashboard_ssl_key_cert_same(
+                        key, cert) is False:
+                    # clean SSL if not configured using relation.
+                    # NOTE: is_ceph_dashboard_ssl_key_cert_same returns
+                    # None when the relation data is transiently empty
+                    # (e.g. during upgrade/reboot) or when SSL is not
+                    # configured yet. Only a genuine mismatch (False)
+                    # should wipe the active TLS configuration, otherwise
+                    # the dashboard is left on port 8080 while the charm
+                    # polls 8443 (LP #2111793).
                     self.on.disable_ssl.emit()
             # apply charm config
             self._apply_ceph_config_from_charm_config()
