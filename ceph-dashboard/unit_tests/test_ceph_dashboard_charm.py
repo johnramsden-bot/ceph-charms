@@ -509,6 +509,50 @@ class TestCephDashboardCharmBase(CharmTestCase):
             mock_TLS_KEY_PATH,
             mock_TLS_CERT_PATH)
 
+    @patch('ceph_dashboard_commands.set_ssl_material')
+    @patch('ceph_dashboard_commands.check_ceph_dashboard_ssl_configured')
+    def test_certificates_from_config_renewal(
+            self, ssl_configured, set_ssl_material):
+        """Renewing an already-configured cert via juju config must apply.
+
+        Regression test for LP #2103665: when SSL was already configured the
+        charm used a presence-only check and silently ignored updated
+        ssl_key/ssl_cert values supplied through juju config.
+        """
+        self.ceph_utils.is_dashboard_enabled.return_value = True
+        # SSL is already configured (a cert is present in the ceph config db).
+        ssl_configured.return_value = True
+        mock_TLS_KEY_PATH = MagicMock()
+        mock_TLS_CERT_PATH = MagicMock()
+        mock_TLS_CHARM_CA_CERT_PATH = MagicMock()
+        dash_rel_id = self.harness.add_relation('dashboard', 'ceph-mon')
+        self.harness.begin()
+        self.harness.set_leader()
+        self.harness.add_relation_unit(
+            dash_rel_id,
+            'ceph-mon/0')
+        self.harness.update_relation_data(
+            dash_rel_id,
+            'ceph-mon/0',
+            {
+                'mon-ready': 'True'})
+        self.harness.charm.TLS_CERT_PATH = mock_TLS_CERT_PATH
+        self.harness.charm.TLS_CHARM_CA_CERT_PATH = mock_TLS_CHARM_CA_CERT_PATH
+        self.harness.charm.TLS_KEY_PATH = mock_TLS_KEY_PATH
+        # The stored SSL material differs from the newly provided config.
+        self.harness.charm.is_ceph_dashboard_ssl_key_cert_same = \
+            lambda *_: False
+        self.harness.update_config(
+            key_values={
+                'ssl_key': base64.b64encode(TEST_KEY.encode("utf-8")),
+                'ssl_cert': base64.b64encode(TEST_CERT.encode("utf-8")),
+                'ssl_ca': base64.b64encode(TEST_CA.encode("utf-8"))})
+        # Renewal must push the new material even though SSL was already
+        # configured, because the configured cert differs from the config.
+        set_ssl_material.assert_called_with(
+            mock_TLS_KEY_PATH,
+            mock_TLS_CERT_PATH)
+
     @patch('ceph_dashboard_commands.subprocess.run')
     def test_rados_gateway(self, mock_run):
         self.ceph_utils.is_dashboard_enabled.return_value = True
