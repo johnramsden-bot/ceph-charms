@@ -600,6 +600,8 @@ class CephDashboardCharm(ops_openstack.core.OSBaseCharm):
         cmds.set_ssl_material(
             self.TLS_KEY_PATH,
             self.TLS_CERT_PATH,
+            standby_behaviour=self.config.get(
+                'standby-behaviour') or 'redirect',
         )
 
         self.kick_dashboard()

@@ -121,3 +121,14 @@ options:
     description: |
       SSL CA to use with the certificate and key provided - this is only
       required if you are providing a privately signed ssl_cert and ssl_key.
+  standby-behaviour:
+    type: string
+    default: redirect
+    description: |
+      Controls how standby dashboard MGR instances respond to requests. The
+      default 'redirect' makes standby units issue an HTTP 303 redirect to the
+      active MGR's address. Set to 'error' to make standby units return an
+      HTTP 500 instead, which allows a front-end load balancer (e.g.
+      openstack-loadbalancer / HAProxy) to reliably detect and exclude them
+      via health checks. See
+      https://docs.ceph.com/en/latest/mgr/dashboard/#disable-the-redirection
