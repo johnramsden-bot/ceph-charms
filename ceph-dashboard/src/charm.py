@@ -622,6 +622,9 @@ class CephDashboardCharm(ops_openstack.core.OSBaseCharm):
         cmds.ceph_dashboard_config_saml(
             base_url, idp_metadata, username_attr, idp_entity_id
         )
+        # setup only configures SAML; SSO must be explicitly enabled for
+        # it to take effect (LP #2112421).
+        cmds.ceph_dashboard_sso_enable()
 
     def _gen_user_password(self, length: int = 12) -> str:
         """Generate a password"""
