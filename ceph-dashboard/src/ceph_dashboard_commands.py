@@ -62,12 +62,24 @@ def ceph_dashboard_config_saml(
         'ceph', 'dashboard', 'sso', 'setup', 'saml2',
         base_url, idp_meta
     ]
-    if username_attr:
-        cmd.append(username_attr)
-
+    # The Ceph CLI takes positional args:
+    #   sso setup saml2 <base_url> <idp_meta> [<username_attr>]
+    #                    [<idp_entity_id>]
+    # If idp_entity_id is set but username_attr is empty, an empty
+    # username_attr must still be passed so idp_entity_id lands in the
+    # correct (4th) position rather than being misinterpreted as the
+    # username attribute (LP #2112421).
     if idp_entity_id:
+        cmd.append(username_attr or '')
         cmd.append(idp_entity_id)
+    elif username_attr:
+        cmd.append(username_attr)
     _run_cmd(cmd)
+
+
+def ceph_dashboard_sso_enable(method: str = 'saml2') -> None:
+    """Enable SSO for the given method."""
+    _run_cmd(['ceph', 'dashboard', 'sso', 'enable', method])
 
 
 def ceph_config_get(key: str, event=None, detail=None,

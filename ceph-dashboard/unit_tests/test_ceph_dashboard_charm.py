@@ -807,10 +807,48 @@ class TestCephDashboardCharmBase(CharmTestCase):
         self.harness.set_leader()
         self.harness.charm._configure_saml()
 
-        mock_run.assert_called_with(
-            ['ceph', 'dashboard', 'sso', 'setup', 'saml2',
-             base_url, idp_meta, username_attr, entity_id],
-            capture_output=True,
-            check=True,
-            encoding="UTF-8",
+        mock_run.assert_has_calls([
+            call(['ceph', 'dashboard', 'sso', 'setup', 'saml2',
+                  base_url, idp_meta, username_attr, entity_id],
+                 capture_output=True, check=True, encoding="UTF-8"),
+            call(['ceph', 'dashboard', 'sso', 'enable', 'saml2'],
+                 capture_output=True, check=True, encoding="UTF-8"),
+        ])
+
+    @patch('ceph_dashboard_commands.subprocess.run')
+    def test_saml_empty_username_attr_preserves_entity_id(self, mock_run):
+        """Empty username_attr must not shift idp_entity_id position.
+
+        Regression test for LP #2112421: when saml-username-attribute is
+        empty but saml-idp-entity-id is set (the charm's default config),
+        the entity id was appended as the 3rd positional arg and
+        misinterpreted by Ceph as the username attribute. An empty
+        username_attr placeholder must be emitted to preserve positions.
+        """
+        mock_run.return_value = subprocess.CompletedProcess(
+            args=['ceph', 'dashboard', 'sso', 'setup', 'saml2'],
+            returncode=0, stdout="", stderr="")
+        self.harness.begin()
+        self.harness.charm.PACKAGES.append('python3-onelogin-saml2')
+        self.harness.set_leader()
+        base_url = 'https://saml-base'
+        idp_meta = 'file://idp.xml'
+        entity_id = 'some_id'
+        self.harness.update_config(
+            key_values={
+                'saml-base-url': base_url,
+                'saml-idp-metadata': idp_meta,
+                'saml-username-attribute': '',
+                'saml-idp-entity-id': entity_id,
+            }
         )
+        self.harness.charm._configure_saml()
+        # The empty username_attr must be present as a placeholder so the
+        # entity id lands in the 4th positional slot.
+        mock_run.assert_has_calls([
+            call(['ceph', 'dashboard', 'sso', 'setup', 'saml2',
+                  base_url, idp_meta, '', entity_id],
+                 capture_output=True, check=True, encoding="UTF-8"),
+            call(['ceph', 'dashboard', 'sso', 'enable', 'saml2'],
+                 capture_output=True, check=True, encoding="UTF-8"),
+        ])
