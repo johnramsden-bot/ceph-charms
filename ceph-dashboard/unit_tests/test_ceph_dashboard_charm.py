@@ -33,6 +33,7 @@ from ops.model import (
 from ops import framework, model
 import charm
 
+
 TEST_CA = '''-----BEGIN CERTIFICATE-----
 MIIC8TCCAdmgAwIBAgIUAK1dgpjTc850TgQx6y3W1brByOwwDQYJKoZIhvcNAQEL
 BQAwGjEYMBYGA1UEAwwPRGl2aW5lQXV0aG9yaXR5MB4XDTIxMDYyMTExNTg1OFoX
