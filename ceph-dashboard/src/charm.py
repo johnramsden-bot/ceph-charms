@@ -391,8 +391,12 @@ class CephDashboardCharm(ops_openstack.core.OSBaseCharm):
         if self.unit.is_leader():
             # If charm config ssl is present.
             if self._is_charm_ssl_from_config():
-                if not cmds.check_ceph_dashboard_ssl_configured():
-                    # Configure SSL using charm config.
+                key, cert, _ = self._get_tls_from_config()
+                if not self.is_ceph_dashboard_ssl_key_cert_same(key, cert):
+                    # Configure SSL using charm config. Emitting when the
+                    # stored material differs (or is absent) allows juju
+                    # config updates to refresh an already-configured
+                    # certificate (LP #2103665).
                     self.on.enable_ssl_from_config.emit()
             else:  # charm config is not present.
                 # Since certificates relation can provide unique certs to each
@@ -490,7 +494,7 @@ class CephDashboardCharm(ops_openstack.core.OSBaseCharm):
         raw_key = self.config.get("ssl_key")
         raw_cert = self.config.get("ssl_cert")
         raw_ca_cert = self.config.get("ssl_ca")
-        if not (raw_key and raw_key):
+        if not (raw_key and raw_cert):
             return None, None, None
 
         key = base64.b64decode(raw_key)
@@ -747,11 +751,12 @@ class CephDashboardCharm(ops_openstack.core.OSBaseCharm):
                 event.defer()
                 return
 
-        if all([
-            cmds.check_ceph_dashboard_ssl_configured(),
-            cmds.check_ceph_dashboard_ssl_configured(is_check_host_key=True)
-        ]):
-            # SSL is already configured for both central and host key/cert.
+        key, cert, _ = self._get_tls_from_config()
+        if (self.is_ceph_dashboard_ssl_key_cert_same(key, cert)
+                and self.is_ceph_dashboard_ssl_key_cert_same(
+                    key, cert, check_host=True)):
+            # SSL is already configured for both central and host key/cert
+            # and matches the charm config material.
             return
 
         self._configure_tls_from_charm_config()
