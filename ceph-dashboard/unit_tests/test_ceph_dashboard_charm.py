@@ -476,7 +476,8 @@ class TestCephDashboardCharmBase(CharmTestCase):
             ['update-ca-certificates'])
         set_ssl_material.assert_called_with(
             mock_TLS_KEY_PATH,
-            mock_TLS_CERT_PATH)
+            mock_TLS_CERT_PATH,
+            standby_behaviour='redirect')
 
     @patch('ceph_dashboard_commands.set_ssl_material')
     @patch('ceph_dashboard_commands.check_ceph_dashboard_ssl_configured')
@@ -507,7 +508,49 @@ class TestCephDashboardCharmBase(CharmTestCase):
                 'ssl_ca': base64.b64encode(TEST_CA.encode("utf-8"))})
         set_ssl_material.assert_called_with(
             mock_TLS_KEY_PATH,
-            mock_TLS_CERT_PATH)
+            mock_TLS_CERT_PATH,
+            standby_behaviour='redirect')
+
+    @patch('ceph_dashboard_commands.set_ssl_material')
+    @patch('ceph_dashboard_commands.check_ceph_dashboard_ssl_configured')
+    def test_certificates_from_config_standby_behaviour_error(
+            self, ssl_configured, set_ssl_material):
+        """standby-behaviour='error' must reach set_ssl_material.
+
+        Regression test for LP #2112131: standby_behaviour was hardcoded to
+        'redirect', so a front-end load balancer could not exclude standby
+        MGR instances via health checks. Operators can now set
+        standby-behaviour='error' so standby units return HTTP 500.
+        """
+        self.ceph_utils.is_dashboard_enabled.return_value = True
+        ssl_configured.return_value = False
+        mock_TLS_KEY_PATH = MagicMock()
+        mock_TLS_CERT_PATH = MagicMock()
+        mock_TLS_CHARM_CA_CERT_PATH = MagicMock()
+        dash_rel_id = self.harness.add_relation('dashboard', 'ceph-mon')
+        self.harness.begin()
+        self.harness.set_leader()
+        self.harness.add_relation_unit(
+            dash_rel_id,
+            'ceph-mon/0')
+        self.harness.update_relation_data(
+            dash_rel_id,
+            'ceph-mon/0',
+            {
+                'mon-ready': 'True'})
+        self.harness.charm.TLS_CERT_PATH = mock_TLS_CERT_PATH
+        self.harness.charm.TLS_CHARM_CA_CERT_PATH = mock_TLS_CHARM_CA_CERT_PATH
+        self.harness.charm.TLS_KEY_PATH = mock_TLS_KEY_PATH
+        self.harness.update_config(
+            key_values={
+                'ssl_key': base64.b64encode(TEST_KEY.encode("utf-8")),
+                'ssl_cert': base64.b64encode(TEST_CERT.encode("utf-8")),
+                'ssl_ca': base64.b64encode(TEST_CA.encode("utf-8")),
+                'standby-behaviour': 'error'})
+        set_ssl_material.assert_called_with(
+            mock_TLS_KEY_PATH,
+            mock_TLS_CERT_PATH,
+            standby_behaviour='error')
 
     @patch('ceph_dashboard_commands.subprocess.run')
     def test_rados_gateway(self, mock_run):

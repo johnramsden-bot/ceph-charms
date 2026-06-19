@@ -278,7 +278,8 @@ def ceph_mgr_instances() -> list:
     return [active_mgr] + standby_mgrs
 
 
-def set_ssl_material(key_path, cert_path) -> None:
+def set_ssl_material(
+        key_path, cert_path, standby_behaviour: str = 'redirect') -> None:
     selog.log('Storing SSL material',
               event='authz_set_ssl',
               detail='ssl_material_set')
@@ -293,7 +294,7 @@ def set_ssl_material(key_path, cert_path) -> None:
     logging.debug("Setting standby_behaviour and ssl")
     ceph_utils.mgr_config_set(
         'mgr/dashboard/standby_behaviour',
-        'redirect')
+        standby_behaviour)
     ceph_utils.mgr_config_set(
         'mgr/dashboard/ssl',
         'true')
